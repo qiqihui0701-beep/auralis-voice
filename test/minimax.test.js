@@ -227,3 +227,26 @@ test('Breeze placeholder returns ADAPTER_NOT_IMPLEMENTED', async () => {
   assert.equal(adapter.provider, 'breeze');
   await expectCode(adapter.synthesize('hello'), 'ADAPTER_NOT_IMPLEMENTED');
 });
+
+test('MiniMax 2.8 sends per-call settings without changing the voice or the next call', async () => {
+  const requests = [];
+  const adapter = createMiniMaxAdapter({
+    ...BASE_OPTIONS,
+    model: 'speech-2.8-turbo',
+    fetchImpl: async (url, init) => {
+      requests.push(JSON.parse(init.body));
+      return successResponse();
+    }
+  });
+  assert.equal(adapter.supportsVoiceSettings, true);
+  assert.equal(createMiniMaxAdapter(BASE_OPTIONS).supportsVoiceSettings, false);
+  const settings = { emotion: 'sad', speed: 0.93, pitch: -1, vol: 0.95 };
+  await adapter.synthesize('One<#0.4#>two', undefined, { ...settings, voice_id: 'ignored' });
+  await adapter.synthesize('Three', undefined, { emotion: 'happy' });
+  await adapter.synthesize('Four');
+  const defaults = { voice_id: BASE_OPTIONS.voiceId, speed: 1, vol: 1, pitch: 0 };
+  assert.equal(requests[0].text, 'One<#0.4#>two');
+  assert.deepEqual(requests.map((body) => body.voice_setting), [
+    { ...defaults, ...settings }, { ...defaults, emotion: 'happy' }, defaults
+  ]);
+});

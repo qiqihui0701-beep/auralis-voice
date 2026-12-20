@@ -73,7 +73,9 @@ async function startServer() {
   const calls = { provider: 0 };
   const adapter = {
     provider: 'minimax',
-    async synthesize() {
+    supportsVoiceSettings: true,
+    async synthesize(text, signal, settings) {
+      calls.settings = settings;
       calls.provider += 1;
       return { audio: makePcmWav(), mimeType: 'audio/wav', durationSeconds: 0.25 };
     }
@@ -293,6 +295,9 @@ test('authorized MCP initializes, lists voice and free tone tools, and does not 
     assert.equal(listed.status, 200);
     const listResult = await listed.json();
     assert.deepEqual(listResult.result.tools.map((tool) => tool.name), ['auralis_ios_tone_check', 'speak_with_auralis']);
+    const schema = listResult.result.tools[1].inputSchema;
+    assert.deepEqual(schema.required, ['text']);
+    assert.deepEqual(Object.keys(schema.properties).sort(), ['emotion', 'pitch', 'speed', 'text', 'vol']);
     assert.equal(listResult.result.tools[1]._meta.ui.resourceUri, 'ui://auralis-voice/cat-ear-player-v5-chat-v4.html');
     assert.equal(calls.provider, 0);
   } finally {
@@ -388,6 +393,44 @@ test('authorized MCP generates exactly once and delivers validated WAV only to t
     });
     assert.equal(previousResource.status, 200);
     assert.equal((await previousResource.json()).result.contents[0].text, html);
+    assert.equal(calls.provider, 1);
+  } finally {
+    await stopServer(server);
+  }
+});
+
+test('MCP rejects invalid voice settings before synthesis and forwards valid settings once', async () => {
+  const { server, baseUrl, calls } = await startServer();
+  try {
+    const tokens = await authorize(baseUrl);
+    async function speak(settings) {
+      const response = await fetch(baseUrl + '/mcp', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + tokens.access_token,
+          Accept: 'application/json, text/event-stream',
+          'Content-Type': 'application/json',
+          'MCP-Protocol-Version': '2025-06-18'
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0', id: 1, method: 'tools/call',
+          params: { name: 'speak_with_auralis', arguments: { text: 'Hello', ...settings } }
+        })
+      });
+      return response.json();
+    }
+    for (const invalid of [
+      { emotion: 'whisper' }, { speed: 0.49 }, { speed: 2.1 },
+      { pitch: 0.5 }, { pitch: -13 }, { vol: 0 }, { vol: 11 }
+    ]) {
+      const reply = await speak(invalid);
+      assert.ok(reply.result?.isError || reply.error?.code === -32602);
+    }
+    assert.equal(calls.provider, 0);
+    const settings = { emotion: 'calm', speed: 0.92, pitch: -1, vol: 0.95 };
+    const reply = await speak(settings);
+    assert.equal(reply.result.structuredContent.status, 'audio_ready');
+    assert.deepEqual(calls.settings, settings);
     assert.equal(calls.provider, 1);
   } finally {
     await stopServer(server);

@@ -485,20 +485,31 @@ function createAuralisMcpRuntime({ adapter, gate, oauth, playerColor = '#D8CEF2'
       async () => makeIosToneResult()
     );
 
+    const voiceSettings = providerName === 'minimax' && adapter.supportsVoiceSettings === true;
+    const inputSchema = { text: z.string().min(1).max(1000) };
+    if (voiceSettings) {
+      inputSchema.emotion = z.enum([
+        'happy', 'sad', 'angry', 'fearful', 'disgusted', 'surprised', 'calm', 'fluent'
+      ]).describe('Overall delivery. Omit for automatic expression.').optional();
+      inputSchema.speed = z.number().min(0.5).max(2).describe('Speaking rate, default 1.').optional();
+      inputSchema.pitch = z.number().int().min(-12).max(12).describe('Pitch adjustment, default 0.').optional();
+      inputSchema.vol = z.number().gt(0).max(10).describe('Volume, default 1. Avoid sudden increases.').optional();
+    }
+
     registerAppTool(
       server,
       'speak_with_auralis',
       {
         title: 'Speak with Auralis Voice',
         description: 'Generate one short Auralis voice message and render it in the locked cat-ear audio player. Call only when the user explicitly asks to hear speech.',
-        inputSchema: { text: z.string().min(1).max(1000) },
+        inputSchema,
         securitySchemes: oauthSecurity,
         _meta: {
           securitySchemes: oauthSecurity,
           ui: { resourceUri: RESOURCE_URI }
         }
       },
-      async ({ text }) => {
+      async ({ text, emotion, speed, pitch, vol }) => {
         const normalizedText = text.trim();
         if (normalizedText.length < 1 || Array.from(normalizedText).length > 1000) {
           return {
@@ -508,7 +519,9 @@ function createAuralisMcpRuntime({ adapter, gate, oauth, playerColor = '#D8CEF2'
           };
         }
         try {
-          const result = await gate.run(() => adapter.synthesize(normalizedText));
+          const result = await gate.run(() => voiceSettings
+            ? adapter.synthesize(normalizedText, undefined, { emotion, speed, pitch, vol })
+            : adapter.synthesize(normalizedText));
           let metadata;
           try {
             metadata = validatePcmWav(result?.audio);

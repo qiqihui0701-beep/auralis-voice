@@ -35,7 +35,8 @@ function createMiniMaxAdapter({
     throw new TypeError('timeoutMs must be a positive integer.');
   }
 
-  async function synthesize(text, signal) {
+  // Preserve the original AbortSignal position and isolate settings per call.
+  async function synthesize(text, signal, { emotion, speed = 1, pitch = 0, vol = 1 } = {}) {
     const normalizedGroupId = typeof groupId === 'string' ? groupId.trim() : '';
     const requestUrl = new URL(MINIMAX_TTS_URL);
     if (normalizedGroupId !== '') {
@@ -50,9 +51,10 @@ function createMiniMaxAdapter({
       output_format: 'hex',
       voice_setting: {
         voice_id: voiceId,
-        speed: 1,
-        vol: 1,
-        pitch: 0
+        speed,
+        vol,
+        pitch,
+        ...(emotion === undefined ? {} : { emotion })
       },
       audio_setting: {
         format: 'wav',
@@ -156,6 +158,7 @@ function createMiniMaxAdapter({
 
   return {
     provider: 'minimax',
+    supportsVoiceSettings: model === 'speech-2.8-turbo' || model === 'speech-2.8-hd',
     synthesize
   };
 }
