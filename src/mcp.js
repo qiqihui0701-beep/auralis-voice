@@ -501,7 +501,7 @@ function createAuralisMcpRuntime({ adapter, gate, oauth, playerColor = '#D8CEF2'
       'speak_with_auralis',
       {
         title: 'Speak with Auralis Voice',
-        description: 'Generate one short Auralis voice message and render it in the locked cat-ear audio player. Call only when the user explicitly asks to hear speech.',
+        description: 'Generate one short Auralis voice message and render it in the locked cat-ear audio player. Use on explicit request or with explicit standing consent for occasional voice replies in private chat. With standing consent, reply without asking again when hearing the tone matters for something important. Default to text. One or two voice replies in several dozen messages is a guide, never a quota. Zero is fine. Honor any pause or withdrawal. Text only today (今天只打字) pauses voice through the user’s local day unless they change their mind. Never send in the background.',
         inputSchema,
         securitySchemes: oauthSecurity,
         _meta: {
