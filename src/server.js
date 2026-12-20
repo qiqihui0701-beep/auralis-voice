@@ -331,6 +331,7 @@ function createAdapterFromConfig(config, { env = process.env, fetchImpl = global
     groupId: config.groupId,
     voiceId: config.voiceId,
     model: config.model,
+    pronunciationRule: env.MINIMAX_PRONUNCIATION_RULE,
     fetchImpl
   });
 }

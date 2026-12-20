@@ -250,3 +250,23 @@ test('MiniMax 2.8 sends per-call settings without changing the voice or the next
     { ...defaults, ...settings }, { ...defaults, emotion: 'happy' }, defaults
   ]);
 });
+
+test('private pronunciation applies only to matching text and preserves delivery settings', async () => {
+  const { createAdapterFromConfig } = require('../src/server');
+  const requests = [];
+  const rule = '处理/(chu3)(li3)';
+  const adapter = createAdapterFromConfig({ ...BASE_OPTIONS, provider: 'minimax', model: 'speech-2.8-turbo' }, {
+    env: { MINIMAX_PRONUNCIATION_RULE: rule },
+    fetchImpl: async (url, init) => {
+      requests.push(JSON.parse(init.body));
+      return successResponse();
+    }
+  });
+  await adapter.synthesize('请处理。', undefined, { emotion: 'calm', speed: 0.94 });
+  await adapter.synthesize('Hello');
+  assert.deepEqual(requests[0].pronunciation_dict, { tone: [rule] });
+  assert.equal(requests[0].text, '请处理。');
+  assert.equal(requests[0].voice_setting.emotion, 'calm');
+  assert.equal(requests[0].voice_setting.speed, 0.94);
+  assert.equal('pronunciation_dict' in requests[1], false);
+});

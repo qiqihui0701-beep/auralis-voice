@@ -25,6 +25,7 @@ function createMiniMaxAdapter({
   groupId,
   voiceId,
   model,
+  pronunciationRule,
   fetchImpl = globalThis.fetch,
   timeoutMs = MINIMAX_TIMEOUT_MS
 } = {}) {
@@ -34,6 +35,11 @@ function createMiniMaxAdapter({
   if (!Number.isInteger(timeoutMs) || timeoutMs <= 0) {
     throw new TypeError('timeoutMs must be a positive integer.');
   }
+
+  // Keep the private dictionary out of subtitles and unrelated requests.
+  const rule = typeof pronunciationRule === 'string' ? pronunciationRule.trim() : '';
+  const separator = rule.indexOf('/');
+  const term = separator > 0 && separator < rule.length - 1 ? rule.slice(0, separator) : '';
 
   // Preserve the original AbortSignal position and isolate settings per call.
   async function synthesize(text, signal, { emotion, speed = 1, pitch = 0, vol = 1 } = {}) {
@@ -47,6 +53,7 @@ function createMiniMaxAdapter({
     const requestBody = JSON.stringify({
       model,
       text,
+      ...(term && text.includes(term) ? { pronunciation_dict: { tone: [rule] } } : {}),
       stream: false,
       output_format: 'hex',
       voice_setting: {
