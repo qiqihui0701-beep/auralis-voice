@@ -36,6 +36,15 @@ function loadModules() {
   return modulesPromise;
 }
 
+// Keep MiniMax direction tags in the synthesis input only.
+function spokenCaption(text) {
+  return text
+    .replace(/\((?:laughs|chuckle|coughs|clear-throat|groans|breath|pant|inhale|exhale|gasps|sniffs|sighs|snorts|burps|lip-smacking|humming|hissing|emm|sneezes)\)|<#\d{1,2}(?:\.\d{1,2})?#>/g, '\u0000')
+    .replace(/([A-Za-z0-9])\u0000+(?=[A-Za-z0-9])/g, '$1 ')
+    .replace(/\u0000/g, '')
+    .trim();
+}
+
 function normalizePlayerColor(playerColor) {
   if (typeof playerColor !== 'string' || !/^#[0-9A-Fa-f]{6}$/.test(playerColor)) {
     throw new TypeError('Player color must be a six-digit hex color.');
@@ -488,6 +497,12 @@ function createAuralisMcpRuntime({ adapter, gate, oauth, playerColor = '#D8CEF2'
     const voiceSettings = providerName === 'minimax' && adapter.supportsVoiceSettings === true;
     const inputSchema = { text: z.string().min(1).max(1000) };
     if (voiceSettings) {
+      const modifier = (label) => z.number().int().min(-100).max(100).describe(label).optional();
+      inputSchema.voice_modify = z.object({
+        intensity: modifier('Negative for stronger, positive for softer. Not emotion strength.'),
+        pitch: modifier('Negative for deeper, positive for brighter. Separate from speaking pitch.'),
+        timbre: modifier('Negative for fuller, positive for crisper.')
+      }).strict().describe('Optional MiniMax voice effects for this message only. Omit for the original voice.').optional();
       inputSchema.emotion = z.enum([
         'happy', 'sad', 'angry', 'fearful', 'disgusted', 'surprised', 'calm', 'fluent'
       ]).describe('Overall delivery. Omit for automatic expression.').optional();
@@ -509,7 +524,7 @@ function createAuralisMcpRuntime({ adapter, gate, oauth, playerColor = '#D8CEF2'
           ui: { resourceUri: RESOURCE_URI }
         }
       },
-      async ({ text, emotion, speed, pitch, vol }) => {
+      async ({ text, emotion, speed, pitch, vol, voice_modify }) => {
         const normalizedText = text.trim();
         if (normalizedText.length < 1 || Array.from(normalizedText).length > 1000) {
           return {
@@ -520,7 +535,7 @@ function createAuralisMcpRuntime({ adapter, gate, oauth, playerColor = '#D8CEF2'
         }
         try {
           const result = await gate.run(() => voiceSettings
-            ? adapter.synthesize(normalizedText, undefined, { emotion, speed, pitch, vol })
+            ? adapter.synthesize(normalizedText, undefined, { emotion, speed, pitch, vol, voice_modify })
             : adapter.synthesize(normalizedText));
           let metadata;
           try {
@@ -541,7 +556,7 @@ function createAuralisMcpRuntime({ adapter, gate, oauth, playerColor = '#D8CEF2'
               auralisPrivateAudio: {
                 version: 1,
                 record: {
-                  text: normalizedText,
+                  text: voiceSettings ? spokenCaption(normalizedText) : normalizedText,
                   source: providerName,
                   generated: true,
                   audioMimeType: 'audio/wav',

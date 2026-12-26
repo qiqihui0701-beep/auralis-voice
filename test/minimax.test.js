@@ -270,3 +270,31 @@ test('private pronunciation applies only to matching text and preserves delivery
   assert.equal(requests[0].voice_setting.speed, 0.94);
   assert.equal('pronunciation_dict' in requests[1], false);
 });
+
+test('voice effects are isolated from voice settings, pronunciation and subsequent calls', async () => {
+  const requests = [];
+  const adapter = createMiniMaxAdapter({
+    ...BASE_OPTIONS,
+    model: 'speech-2.8-turbo',
+    pronunciationRule: '处理/(chu3)(li3)',
+    fetchImpl: async (url, init) => {
+      requests.push(JSON.parse(init.body));
+      return successResponse();
+    }
+  });
+  const text = '处理。<#0.3#>(breath)Hello(lip-smacking)';
+  const effects = { intensity: 10, pitch: -5, timbre: 0 };
+  await adapter.synthesize(text, undefined, { pitch: 1, voice_modify: effects });
+  await adapter.synthesize('Two', undefined, { voice_modify: { intensity: -100 } });
+  await adapter.synthesize('Three', undefined, { voice_modify: {} });
+  await adapter.synthesize('Four');
+  assert.equal(requests[0].text, text);
+  assert.deepEqual(requests[0].pronunciation_dict, { tone: ['处理/(chu3)(li3)'] });
+  assert.equal(requests[0].voice_setting.pitch, 1);
+  assert.equal('voice_modify' in requests[0].voice_setting, false);
+  assert.deepEqual(requests.map(body => body.voice_modify), [effects, { intensity: -100 }, undefined, undefined]);
+  for (const voice_modify of [null, [], { pitch: 101 }, { timbre: -101 }, { intensity: 1.5 }, { unknown: 0 }]) {
+    await assert.rejects(adapter.synthesize('Invalid', undefined, { voice_modify }), TypeError);
+  }
+  assert.equal(requests.length, 4);
+});

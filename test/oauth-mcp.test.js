@@ -76,6 +76,7 @@ async function startServer() {
     supportsVoiceSettings: true,
     async synthesize(text, signal, settings) {
       calls.settings = settings;
+      calls.text = text;
       calls.provider += 1;
       return { audio: makePcmWav(), mimeType: 'audio/wav', durationSeconds: 0.25 };
     }
@@ -297,7 +298,7 @@ test('authorized MCP initializes, lists voice and free tone tools, and does not 
     assert.deepEqual(listResult.result.tools.map((tool) => tool.name), ['auralis_ios_tone_check', 'speak_with_auralis']);
     const schema = listResult.result.tools[1].inputSchema;
     assert.deepEqual(schema.required, ['text']);
-    assert.deepEqual(Object.keys(schema.properties).sort(), ['emotion', 'pitch', 'speed', 'text', 'vol']);
+    assert.deepEqual(Object.keys(schema.properties).sort(), ['emotion', 'pitch', 'speed', 'text', 'voice_modify', 'vol']);
     assert.equal(listResult.result.tools[1]._meta.ui.resourceUri, 'ui://auralis-voice/cat-ear-player-v5-chat-v4.html');
     assert.equal(calls.provider, 0);
   } finally {
@@ -421,14 +422,22 @@ test('MCP rejects invalid voice settings before synthesis and forwards valid set
     }
     for (const invalid of [
       { emotion: 'whisper' }, { speed: 0.49 }, { speed: 2.1 },
-      { pitch: 0.5 }, { pitch: -13 }, { vol: 0 }, { vol: 11 }
+      { pitch: 0.5 }, { pitch: -13 }, { vol: 0 }, { vol: 11 },
+      { voice_modify: { intensity: 101 } }, { voice_modify: { pitch: -101 } },
+      { voice_modify: { timbre: 1.5 } }, { voice_modify: { unknown: 1 } }
     ]) {
       const reply = await speak(invalid);
       assert.ok(reply.result?.isError || reply.error?.code === -32602);
     }
     assert.equal(calls.provider, 0);
-    const settings = { emotion: 'calm', speed: 0.92, pitch: -1, vol: 0.95 };
-    const reply = await speak(settings);
+    const settings = {
+      emotion: 'calm', speed: 0.92, pitch: -1, vol: 0.95,
+      voice_modify: { intensity: 10, pitch: -100, timbre: 100 }
+    };
+    const text = 'One<#0.25#>(breath)two(lip-smacking) (aside)';
+    const reply = await speak({ text, ...settings });
+    assert.equal(calls.text, text);
+    assert.equal(reply.result._meta.auralisPrivateAudio.record.text, 'One two (aside)');
     assert.equal(reply.result.structuredContent.status, 'audio_ready');
     assert.deepEqual(calls.settings, settings);
     assert.equal(calls.provider, 1);

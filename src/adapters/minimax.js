@@ -42,13 +42,26 @@ function createMiniMaxAdapter({
   const term = separator > 0 && separator < rule.length - 1 ? rule.slice(0, separator) : '';
 
   // Preserve the original AbortSignal position and isolate settings per call.
-  async function synthesize(text, signal, { emotion, speed = 1, pitch = 0, vol = 1 } = {}) {
+  async function synthesize(text, signal, { emotion, speed = 1, pitch = 0, vol = 1, voice_modify } = {}) {
     const normalizedGroupId = typeof groupId === 'string' ? groupId.trim() : '';
     const requestUrl = new URL(MINIMAX_TTS_URL);
     if (normalizedGroupId !== '') {
       requestUrl.searchParams.set('GroupId', normalizedGroupId);
     }
     const endpoint = requestUrl.search ? requestUrl.toString() : MINIMAX_TTS_URL;
+
+    const modifiers = {};
+    if (voice_modify !== undefined) {
+      if (!voice_modify || typeof voice_modify !== 'object' || Array.isArray(voice_modify)) {
+        throw new TypeError('Invalid voice modifiers.');
+      }
+      for (const [key, value] of Object.entries(voice_modify)) {
+        if (!['pitch', 'intensity', 'timbre'].includes(key) || !Number.isInteger(value) || Math.abs(value) > 100) {
+          throw new TypeError('Invalid voice modifier.');
+        }
+        modifiers[key] = value;
+      }
+    }
 
     const requestBody = JSON.stringify({
       model,
@@ -63,6 +76,7 @@ function createMiniMaxAdapter({
         pitch,
         ...(emotion === undefined ? {} : { emotion })
       },
+      ...(Object.keys(modifiers).length ? { voice_modify: modifiers } : {}),
       audio_setting: {
         format: 'wav',
         sample_rate: 16000,
